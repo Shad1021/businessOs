@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum DocumentType {
+  QUOTATION
+  INVOICE
+  RECEIPT
+  LETTER
+}
+
+enum DocumentStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum ConversationChannel {
+  WHATSAPP
+  WEBSITE
+}
+
+enum ConversationStatus {
+  OPEN
+  RESOLVED
+  ARCHIVED
+}
+
+model User {
+  id           String            @id @default(cuid())
+  name         String
+  email        String            @unique
+  passwordHash String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  memberships  WorkspaceMember[]
+}
+
+model Workspace {
+  id            String             @id @default(cuid())
+  name          String
+  slug          String             @unique
+  industry      String?
+  currency      String             @default("UGX")
+  timezone      String             @default("Africa/Kampala")
+  email         String?
+  phone         String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  members       WorkspaceMember[]
+  customers     Customer[]
+  leads         Lead[]
+  documents     BusinessDocument[]
+  conversations Conversation[]
+  products      Product[]
+  auditLogs     AuditLog[]
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        WorkspaceRole @default(STAFF)
+  createdAt   DateTime      @default(now())
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model Customer {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  email       String?
+  phone       String?
+  company     String?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([workspaceId, email])
+}
+
+model Lead {
+  id          String     @id @default(cuid())
+  workspaceId String
+  name        String
+  email       String?
+  phone       String?
+  company     String?
+  source      String?
+  status      LeadStatus @default(NEW)
+  value       Decimal?   @db.Decimal(14, 2)
+  notes       String?
+  followUpAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, followUpAt])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  description String?
+  sku         String?
+  price       Decimal   @db.Decimal(14, 2)
+  currency    String    @default("UGX")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, sku])
+  @@index([workspaceId])
+}
+
+model BusinessDocument {
+  id           String         @id @default(cuid())
+  workspaceId  String
+  type         DocumentType
+  status       DocumentStatus @default(DRAFT)
+  number       String
+  customerId   String?
+  customerName String?
+  title        String?
+  description  String?
+  subtotal     Decimal        @default(0) @db.Decimal(14, 2)
+  tax          Decimal        @default(0) @db.Decimal(14, 2)
+  total        Decimal        @default(0) @db.Decimal(14, 2)
+  currency     String         @default("UGX")
+  dueDate      DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, number])
+  @@index([workspaceId, type, status])
+}
+
+model Conversation {
+  id          String              @id @default(cuid())
+  workspaceId String
+  channel     ConversationChannel
+  status      ConversationStatus  @default(OPEN)
+  contactName String?
+  contact     String?
+  subject     String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String?
+  action      String
+  entity      String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([action])
+}
