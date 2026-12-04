@@ -1,11 +1,21 @@
-"use client";
-import { FormEvent, useState } from "react";
-export default function OnboardingPage() {
-  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setBusy(true); const form = new FormData(event.currentTarget);
-    const response = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: form.get("name"), industry: form.get("industry"), currency: form.get("currency"), phone: form.get("phone") }) });
-    const result = await response.json(); setBusy(false); if (!response.ok) { setError(result.error || "Could not create workspace."); return; } window.location.href = result.next;
-  }
-  return <main className="grid min-h-screen place-items-center p-6"><section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><p className="text-sm font-semibold text-emerald-800">BUSINESS OS SETUP</p><h1 className="mt-3 text-2xl font-semibold">Set up your workspace</h1><p className="mt-2 text-sm text-slate-500">These details personalize your documents and business reports.</p><form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium sm:col-span-2">Business name<input required minLength={2} maxLength={100} name="name" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label><label className="text-sm font-medium">Industry<select name="industry" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"><option>Other</option><option>Retail</option><option>Professional services</option><option>Construction</option><option>Education</option><option>Healthcare</option><option>Technology</option><option>Hospitality</option><option>Agriculture</option></select></label><label className="text-sm font-medium">Default currency<select name="currency" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5"><option value="UGX">UGX — Uganda Shilling</option><option value="USD">USD — US Dollar</option><option value="KES">KES — Kenyan Shilling</option><option value="TZS">TZS — Tanzanian Shilling</option><option value="RWF">RWF — Rwandan Franc</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound Sterling</option></select></label><label className="text-sm font-medium sm:col-span-2">Business phone (optional)<input name="phone" type="tel" maxLength={30} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label>{error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 sm:col-span-2">{error}</p>}<button disabled={busy} className="rounded-lg bg-emerald-800 px-4 py-3 font-medium text-white disabled:opacity-60 sm:col-span-2">{busy ? "Creating workspace…" : "Create workspace"}</button></form></section></main>;
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db/prisma";
+import { getSession } from "@/lib/auth/session";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { OnboardingForm } from "./form";
+
+export const metadata = { title: "Set up your workspace" };
+
+export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const additional = (await searchParams).new === "1";
+  if (!additional && (await db.workspaceMember.findFirst({ where: { userId: session.userId }, select: { id: true } }))) redirect("/dashboard");
+  return (
+    <AuthShell>
+      <h1>{additional ? "Create another workspace" : "Set up your workspace"}</h1>
+      <p>These details appear on your documents and reports. You can change them later in Settings.</p>
+      <OnboardingForm additional={additional} />
+    </AuthShell>
+  );
 }

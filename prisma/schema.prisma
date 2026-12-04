@@ -7,11 +7,26 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
 enum WorkspaceRole {
   OWNER
   ADMIN
   MANAGER
   STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum TokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
 }
 
 enum LeadStatus {
@@ -21,6 +36,27 @@ enum LeadStatus {
   PROPOSAL
   WON
   LOST
+}
+
+enum LeadPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  BUSINESS
+}
+
+enum ProductType {
+  PRODUCT
+  SERVICE
+}
+
+enum RecordStatus {
+  ACTIVE
+  ARCHIVED
 }
 
 enum DocumentType {
@@ -37,6 +73,31 @@ enum DocumentStatus {
   PAID
   OVERDUE
   VOID
+  REJECTED
+  EXPIRED
+  ISSUED
+  PARTIALLY_PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_MONEY
+  CARD
+  CHEQUE
+  OTHER
+}
+
+enum PaymentStatus {
+  RECORDED
+  VOIDED
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum ConversationChannel {
@@ -50,34 +111,223 @@ enum ConversationStatus {
   ARCHIVED
 }
 
-model User {
-  id           String            @id @default(cuid())
-  name         String
-  email        String            @unique
-  passwordHash String
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  memberships  WorkspaceMember[]
+enum MessageSender {
+  CUSTOMER
+  AI
+  AGENT
+  SYSTEM
+  NOTE
 }
 
+enum MessageStatus {
+  RECEIVED
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum KnowledgeKind {
+  DESCRIPTION
+  FAQ
+  POLICY
+  PRODUCT
+  SERVICE
+  HOURS
+  CONTACT
+  OTHER
+}
+
+enum FilePurpose {
+  DOCUMENT
+  EXPENSE_RECEIPT
+  LOGO
+}
+
+enum ExtractionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  UNSUPPORTED
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+  NOT_CONFIGURED
+}
+
+enum AutomationRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+enum PlanCode {
+  FREE
+  STARTER
+  PROFESSIONAL
+  BUSINESS
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PENDING_PAYMENT
+  PAST_DUE
+  CANCELLED
+}
+
+enum BillingPaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum AiActionStatus {
+  PENDING
+  EXECUTED
+  REJECTED
+  FAILED
+}
+
+// ─────────────────────────────────────────────────────────────
+// Identity
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id              String            @id @default(cuid())
+  name            String
+  email           String            @unique
+  passwordHash    String
+  status          UserStatus        @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  memberships     WorkspaceMember[]
+  sessions        Session[]
+  tokens          AuthToken[]
+  notifications   Notification[]
+}
+
+model Session {
+  id                String    @id @default(cuid())
+  userId            String
+  activeWorkspaceId String?
+  userAgent         String?
+  ipAddress         String?
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  lastSeenAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthToken {
+  id        String       @id @default(cuid())
+  userId    String
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ipAddress String?
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ipAddress, createdAt])
+}
+
+model RateLimitHit {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Workspace
+// ─────────────────────────────────────────────────────────────
+
 model Workspace {
-  id            String             @id @default(cuid())
-  name          String
-  slug          String             @unique
-  industry      String?
-  currency      String             @default("UGX")
-  timezone      String             @default("Africa/Kampala")
-  email         String?
-  phone         String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  members       WorkspaceMember[]
-  customers     Customer[]
-  leads         Lead[]
-  documents     BusinessDocument[]
-  conversations Conversation[]
-  products      Product[]
-  auditLogs     AuditLog[]
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  industry        String?
+  currency        String   @default("UGX")
+  timezone        String   @default("Africa/Kampala")
+  email           String?
+  phone           String?
+  website         String?
+  address         String?
+  taxId           String?
+  logoFileId      String?
+  defaultTaxRate  Decimal  @default(0) @db.Decimal(5, 2)
+  paymentTerms    String?
+  documentFooter  String?
+  quotationPrefix String   @default("QT")
+  invoicePrefix   String   @default("INV")
+  receiptPrefix   String   @default("RCT")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  members           WorkspaceMember[]
+  invitations       WorkspaceInvitation[]
+  customers         Customer[]
+  leads             Lead[]
+  pipelineStages    PipelineStage[]
+  documents         BusinessDocument[]
+  payments          Payment[]
+  expenses          Expense[]
+  expenseCategories ExpenseCategory[]
+  conversations     Conversation[]
+  messages          Message[]
+  products          Product[]
+  auditLogs         AuditLog[]
+  activities        Activity[]
+  tasks             Task[]
+  files             StoredFile[]
+  knowledge         KnowledgeEntry[]
+  supportSettings   SupportSettings?
+  whatsappAccount   WhatsAppAccount?
+  aiConversations   AiConversation[]
+  aiUsage           AiUsage[]
+  automationRules   AutomationRule[]
+  automationRuns    AutomationRun[]
+  notifications     Notification[]
+  subscription      Subscription?
+  billingPayments   BillingPayment[]
+  sequences         DocumentSequence[]
 }
 
 model WorkspaceMember {
@@ -93,95 +343,641 @@ model WorkspaceMember {
   @@index([workspaceId])
 }
 
-model Customer {
+model WorkspaceInvitation {
+  id          String        @id @default(cuid())
+  workspaceId String
+  email       String
+  role        WorkspaceRole @default(STAFF)
+  tokenHash   String        @unique
+  invitedById String?
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([email])
+}
+
+model DocumentSequence {
   id          String    @id @default(cuid())
   workspaceId String
-  name        String
-  email       String?
-  phone       String?
-  company     String?
-  notes       String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  key         String
+  nextValue   Int       @default(1)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, key])
+}
+
+// ─────────────────────────────────────────────────────────────
+// CRM
+// ─────────────────────────────────────────────────────────────
+
+model Customer {
+  id              String             @id @default(cuid())
+  workspaceId     String
+  type            CustomerType       @default(INDIVIDUAL)
+  name            String
+  email           String?
+  phone           String?
+  company         String?
+  address         String?
+  taxId           String?
+  notes           String?
+  ownerId         String?
+  lastContactedAt DateTime?
+  archivedAt      DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  documents       BusinessDocument[]
+  payments        Payment[]
+  activities      Activity[]
+  conversations   Conversation[]
+  tasks           Task[]
 
   @@index([workspaceId])
   @@index([workspaceId, email])
+  @@index([workspaceId, phone])
+  @@index([workspaceId, archivedAt, createdAt])
 }
 
-model Lead {
+model PipelineStage {
   id          String     @id @default(cuid())
   workspaceId String
   name        String
-  email       String?
-  phone       String?
-  company     String?
-  source      String?
-  status      LeadStatus @default(NEW)
-  value       Decimal?   @db.Decimal(14, 2)
-  notes       String?
-  followUpAt  DateTime?
+  position    Int
+  status      LeadStatus @default(QUALIFIED)
+  probability Int        @default(0)
   createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  leads       Lead[]
+
+  @@index([workspaceId, position])
+}
+
+model Lead {
+  id                  String         @id @default(cuid())
+  workspaceId         String
+  name                String
+  email               String?
+  phone               String?
+  company             String?
+  source              String?
+  status              LeadStatus     @default(NEW)
+  stageId             String?
+  priority            LeadPriority   @default(MEDIUM)
+  value               Decimal?       @db.Decimal(14, 2)
+  currency            String?
+  notes               String?
+  followUpAt          DateTime?
+  assignedToId        String?
+  convertedCustomerId String?
+  convertedAt         DateTime?
+  closedAt            DateTime?
+  lostReason          String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  workspace           Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  stage               PipelineStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  activities          Activity[]
+  tasks               Task[]
 
   @@index([workspaceId, status])
   @@index([workspaceId, followUpAt])
+  @@index([workspaceId, stageId])
+  @@index([workspaceId, createdAt])
+}
+
+model Activity {
+  id          String    @id @default(cuid())
+  workspaceId String
+  customerId  String?
+  leadId      String?
+  userId      String?
+  type        String
+  body        String
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lead        Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  workspaceId String
+  title       String
+  description String?
+  dueAt       DateTime?
+  status      TaskStatus @default(OPEN)
+  assigneeId  String?
+  customerId  String?
+  leadId      String?
+  documentId  String?
+  createdById String?
+  source      String     @default("MANUAL")
+  completedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer    Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lead        Lead?      @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status, dueAt])
 }
 
 model Product {
-  id          String    @id @default(cuid())
-  workspaceId String
-  name        String
-  description String?
-  sku         String?
-  price       Decimal   @db.Decimal(14, 2)
-  currency    String    @default("UGX")
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id                String             @id @default(cuid())
+  workspaceId       String
+  type              ProductType        @default(PRODUCT)
+  status            RecordStatus       @default(ACTIVE)
+  name              String
+  description       String?
+  sku               String?
+  category          String?
+  unit              String?
+  price             Decimal            @db.Decimal(14, 2)
+  costPrice         Decimal?           @db.Decimal(14, 2)
+  currency          String             @default("UGX")
+  taxRate           Decimal?           @db.Decimal(5, 2)
+  trackInventory    Boolean            @default(false)
+  stockQuantity     Decimal            @default(0) @db.Decimal(14, 3)
+  lowStockThreshold Decimal?           @db.Decimal(14, 3)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lineItems         DocumentLineItem[]
 
   @@unique([workspaceId, sku])
   @@index([workspaceId])
+  @@index([workspaceId, status, type])
 }
 
+// ─────────────────────────────────────────────────────────────
+// Business documents & money
+// ─────────────────────────────────────────────────────────────
+
 model BusinessDocument {
-  id           String         @id @default(cuid())
-  workspaceId  String
-  type         DocumentType
-  status       DocumentStatus @default(DRAFT)
-  number       String
-  customerId   String?
-  customerName String?
-  title        String?
-  description  String?
-  subtotal     Decimal        @default(0) @db.Decimal(14, 2)
-  tax          Decimal        @default(0) @db.Decimal(14, 2)
-  total        Decimal        @default(0) @db.Decimal(14, 2)
-  currency     String         @default("UGX")
-  dueDate      DateTime?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id                String             @id @default(cuid())
+  workspaceId       String
+  type              DocumentType
+  status            DocumentStatus     @default(DRAFT)
+  number            String
+  customerId        String?
+  customerName      String?
+  customerEmail     String?
+  customerPhone     String?
+  customerAddress   String?
+  title             String?
+  description       String?
+  notes             String?
+  terms             String?
+  issueDate         DateTime           @default(now())
+  subtotal          Decimal            @default(0) @db.Decimal(14, 2)
+  discountTotal     Decimal            @default(0) @db.Decimal(14, 2)
+  tax               Decimal            @default(0) @db.Decimal(14, 2)
+  total             Decimal            @default(0) @db.Decimal(14, 2)
+  amountPaid        Decimal            @default(0) @db.Decimal(14, 2)
+  currency          String             @default("UGX")
+  dueDate           DateTime?
+  sourceQuotationId String?
+  shareToken        String?            @unique
+  createdById       String?
+  sentAt            DateTime?
+  respondedAt       DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer          Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lineItems         DocumentLineItem[]
+  payments          Payment[]
 
   @@unique([workspaceId, number])
   @@index([workspaceId, type, status])
+  @@index([workspaceId, type, issueDate])
+  @@index([customerId])
+}
+
+model DocumentLineItem {
+  id           String           @id @default(cuid())
+  documentId   String
+  productId    String?
+  position     Int
+  description  String
+  quantity     Decimal          @db.Decimal(14, 3)
+  unitPrice    Decimal          @db.Decimal(14, 2)
+  discountRate Decimal          @default(0) @db.Decimal(5, 2)
+  taxRate      Decimal          @default(0) @db.Decimal(5, 2)
+  subtotal     Decimal          @db.Decimal(14, 2)
+  discount     Decimal          @db.Decimal(14, 2)
+  tax          Decimal          @db.Decimal(14, 2)
+  total        Decimal          @db.Decimal(14, 2)
+  document     BusinessDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  product      Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([documentId, position])
+  @@index([productId])
+}
+
+model Payment {
+  id               String            @id @default(cuid())
+  workspaceId      String
+  invoiceId        String?
+  customerId       String?
+  receiptNumber    String
+  amount           Decimal           @db.Decimal(14, 2)
+  currency         String
+  method           PaymentMethod
+  status           PaymentStatus     @default(RECORDED)
+  paidAt           DateTime
+  reference        String?
+  notes            String?
+  provider         String?
+  providerVerified Boolean           @default(false)
+  recordedById     String?
+  voidedAt         DateTime?
+  voidReason       String?
+  createdAt        DateTime          @default(now())
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice          BusinessDocument? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, receiptNumber])
+  @@index([workspaceId, paidAt])
+  @@index([invoiceId])
+}
+
+model ExpenseCategory {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  expenses    Expense[]
+
+  @@unique([workspaceId, name])
+}
+
+model Expense {
+  id            String           @id @default(cuid())
+  workspaceId   String
+  categoryId    String?
+  description   String
+  vendor        String?
+  amount        Decimal          @db.Decimal(14, 2)
+  currency      String
+  spentAt       DateTime
+  method        PaymentMethod    @default(CASH)
+  reference     String?
+  status        ExpenseStatus    @default(APPROVED)
+  receiptFileId String?
+  createdById   String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  workspace     Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  category      ExpenseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, spentAt])
+  @@index([workspaceId, status])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Support
+// ─────────────────────────────────────────────────────────────
+
+model SupportSettings {
+  id             String    @id @default(cuid())
+  workspaceId    String    @unique
+  widgetKey      String    @unique
+  widgetEnabled  Boolean   @default(false)
+  aiEnabled      Boolean   @default(true)
+  greeting       String    @default("Hello! How can we help you today?")
+  allowedOrigins String[]  @default([])
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model KnowledgeEntry {
+  id          String        @id @default(cuid())
+  workspaceId String
+  kind        KnowledgeKind
+  title       String
+  content     String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, kind])
 }
 
 model Conversation {
-  id          String              @id @default(cuid())
+  id            String              @id @default(cuid())
+  workspaceId   String
+  channel       ConversationChannel
+  status        ConversationStatus  @default(OPEN)
+  contactName   String?
+  contact       String?
+  contactEmail  String?
+  subject       String?
+  customerId    String?
+  assignedToId  String?
+  visitorToken  String?             @unique
+  externalId    String?
+  aiEnabled     Boolean             @default(true)
+  escalated     Boolean             @default(false)
+  unreadCount   Int                 @default(0)
+  lastMessageAt DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  workspace     Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  customer      Customer?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  messages      Message[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, lastMessageAt])
+  @@index([workspaceId, channel, externalId])
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  conversationId String
+  sender         MessageSender
+  body           String
+  authorId       String?
+  status         MessageStatus @default(SENT)
+  externalId     String?
+  error          String?
+  createdAt      DateTime      @default(now())
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([externalId])
+}
+
+model WhatsAppAccount {
+  id                   String    @id @default(cuid())
+  workspaceId          String    @unique
+  phoneNumberId        String    @unique
+  businessAccountId    String?
+  displayPhoneNumber   String?
+  accessTokenEncrypted String
+  enabled              Boolean   @default(true)
+  lastError            String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────────────────────
+// Files & document intelligence
+// ─────────────────────────────────────────────────────────────
+
+model StoredFile {
+  id               String           @id @default(cuid())
+  workspaceId      String
+  purpose          FilePurpose      @default(DOCUMENT)
+  name             String
+  mimeType         String
+  size             Int
+  sha256           String
+  storageKey       String           @unique
+  uploadedById     String?
+  extractionStatus ExtractionStatus @default(PENDING)
+  extractionError  String?
+  pageCount        Int?
+  classification   String?
+  summary          String?
+  extractedData    Json?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chunks           DocumentChunk[]
+
+  @@index([workspaceId, purpose, createdAt])
+}
+
+model DocumentChunk {
+  id          String     @id @default(cuid())
   workspaceId String
-  channel     ConversationChannel
-  status      ConversationStatus  @default(OPEN)
-  contactName String?
-  contact     String?
-  subject     String?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fileId      String
+  position    Int
+  page        Int?
+  section     String?
+  content     String
+  file        StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([fileId, position])
+}
+
+// ─────────────────────────────────────────────────────────────
+// AI
+// ─────────────────────────────────────────────────────────────
+
+model AiConversation {
+  id          String            @id @default(cuid())
+  workspaceId String
+  userId      String
+  title       String            @default("New conversation")
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  messages    AiMessage[]
+  actions     AiPendingAction[]
+
+  @@index([workspaceId, userId, updatedAt])
+}
+
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String
+  content        Json
+  createdAt      DateTime       @default(now())
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AiPendingAction {
+  id             String         @id @default(cuid())
+  conversationId String
+  workspaceId    String
+  userId         String
+  tool           String
+  input          Json
+  summary        String
+  status         AiActionStatus @default(PENDING)
+  result         Json?
+  createdAt      DateTime       @default(now())
+  resolvedAt     DateTime?
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, status])
 }
+
+model AiUsage {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  userId       String?
+  feature      String
+  provider     String
+  model        String
+  inputTokens  Int       @default(0)
+  outputTokens Int       @default(0)
+  createdAt    DateTime  @default(now())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Automation, jobs, notifications, email
+// ─────────────────────────────────────────────────────────────
+
+model AutomationRule {
+  id          String          @id @default(cuid())
+  workspaceId String
+  name        String
+  trigger     String
+  conditions  Json            @default("[]")
+  actions     Json            @default("[]")
+  enabled     Boolean         @default(true)
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runs        AutomationRun[]
+
+  @@index([workspaceId, trigger, enabled])
+}
+
+model AutomationRun {
+  id          String              @id @default(cuid())
+  workspaceId String
+  ruleId      String
+  status      AutomationRunStatus @default(RUNNING)
+  event       Json
+  depth       Int                 @default(0)
+  attempts    Int                 @default(1)
+  log         Json                @default("[]")
+  error       String?
+  startedAt   DateTime            @default(now())
+  finishedAt  DateTime?
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rule        AutomationRule      @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, startedAt])
+  @@index([ruleId, startedAt])
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(PENDING)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  runAt       DateTime  @default(now())
+  lockedAt    DateTime?
+  lastError   String?
+  workspaceId String?
+  dedupeKey   String?   @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAt])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  type        String
+  title       String
+  body        String?
+  link        String?
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, workspaceId, readAt])
+}
+
+model EmailMessage {
+  id                String      @id @default(cuid())
+  workspaceId       String?
+  to                String
+  subject           String
+  html              String
+  text              String
+  template          String
+  status            EmailStatus @default(QUEUED)
+  provider          String?
+  providerMessageId String?
+  attempts          Int         @default(0)
+  lastError         String?
+  sentAt            DateTime?
+  createdAt         DateTime    @default(now())
+
+  @@index([status, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Billing
+// ─────────────────────────────────────────────────────────────
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  workspaceId        String             @unique
+  plan               PlanCode           @default(FREE)
+  status             SubscriptionStatus @default(ACTIVE)
+  pendingPlan        PlanCode?
+  currentPeriodStart DateTime           @default(now())
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean            @default(false)
+  provider           String?
+  providerRef        String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model BillingPayment {
+  id            String               @id @default(cuid())
+  workspaceId   String
+  plan          PlanCode
+  amount        Decimal              @db.Decimal(14, 2)
+  currency      String
+  status        BillingPaymentStatus @default(PENDING)
+  provider      String
+  providerRef   String?              @unique
+  checkoutUrl   String?
+  verifiedAt    DateTime?
+  failureReason String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  workspace     Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Audit
+// ─────────────────────────────────────────────────────────────
 
 model AuditLog {
   id          String   @id @default(cuid())

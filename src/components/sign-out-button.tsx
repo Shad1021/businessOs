@@ -1,4 +1,21 @@
 "use client";
-export default function SignOutButton() {
-  return <button onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium">Sign out</button>;
+
+import { LogOut } from "lucide-react";
+
+export default function SignOutButton({ compact = true }: { compact?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={compact ? "icon-button" : "btn"}
+      aria-label="Sign out"
+      title="Sign out"
+      onClick={async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        window.location.href = "/login";
+      }}
+    >
+      <LogOut size={15} />
+      {!compact && "Sign out"}
+    </button>
+  );
 }
